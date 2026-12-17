@@ -27,7 +27,8 @@ def test_create_project(client):
 
     data = response.json()
 
-    assert data["id"] == 4
+    assert type(data["id"]) is int and data["id"] > 0
+    assert data["id"] not in {1, 2, 3}
     assert data["name"] == payload["name"]
     assert data["repo_url"] == payload["repo_url"]
     assert data["language"] == "Python"
@@ -62,6 +63,7 @@ def test_valid_limit(client, limit, expected_count):
 
     assert response.status_code == 200
     assert len(response.json()) == expected_count
+    assert [project["id"] for project in response.json()] == [1, 2, 3][:limit]
 
 
 @pytest.mark.parametrize("project_id", [0, -1, "abc"])

@@ -17,7 +17,10 @@ def create_test_task(client):
 def test_create_task(client):
     data = create_test_task(client)
 
-    assert data["id"] == 1
+    assert type(data["id"]) is int and data["id"] > 0
+    stored = client.get(f"/tasks/{data['id']}")
+    assert stored.status_code == 200
+    assert stored.json() == data
     assert data["project_id"] == 1
     assert data["title"] == "test-task"
     assert data["description"] == "test-description"

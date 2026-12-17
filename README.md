@@ -22,7 +22,7 @@ RepoPilot 旨在构建一个能够理解软件代码库、分析开发任务、�
 
 ## 当前开发进度
 
-Stage 01：后端基础。
+已完成 Stage 01 后端基础与 Stage 02 数据库和任务管理。
 
 已实现：
 
@@ -31,13 +31,13 @@ Stage 01：后端基础。
 - Task 任务创建与查询。
 - 基于有限状态机的任务状态管理。
 - Pydantic 请求数据校验。
-- Service 层业务逻辑封装。
+- Service 层管理业务规则和事务，Repository 层通过 SQLAlchemy 读写 PostgreSQL。
 - 自定义业务异常与 HTTP 状态码映射。
 - Swagger / OpenAPI 接口文档。
 - pytest 自动化测试与测试数据隔离。
 - 全部 25 种任务状态转换组合的测试覆盖。
 
-当前使用内存列表存储项目和任务，尚未接入数据库或真实 Agent 执行系统。
+项目和任务持久化到 PostgreSQL。新库从空列表开始，测试示例项目只在隔离夹具中创建。真实 Agent 执行仍在规划中。
 
 ## 技术栈
 
@@ -46,19 +46,25 @@ Stage 01：后端基础。
 | 编程语言 | Python 3.11 |
 | 后端框架 | FastAPI |
 | ASGI Server | Uvicorn |
+| 数据库与迁移 | PostgreSQL、SQLAlchemy、Alembic |
 | 数据校验 | Pydantic |
 | 包与环境管理 | uv |
 | 自动化测试 | pytest、TestClient |
 | 版本控制 | Git |
 
-后续计划引入 PostgreSQL、SQLAlchemy、Alembic、LangGraph、Tree-sitter、pgvector、Docker 和 React。
+PostgreSQL 开发环境由 Docker Compose 提供，已安装 pgvector 扩展。LangGraph、Tree-sitter、向量检索和 React 留待后续阶段。
 
 ## 项目结构
 
 ```text
 repopilot/
 ├── README.md
+├── .env.example
+├── compose.yaml
 └── backend/
+    ├── alembic.ini
+    ├── alembic/
+    │   └── versions/
     ├── app/
     │   ├── main.py
     │   ├── api/
@@ -66,15 +72,27 @@ repopilot/
     │   │       ├── health.py
     │   │       ├── projects.py
     │   │       └── tasks.py
+    │   ├── core/
+    │   ├── db/
+    │   ├── models/
+    │   ├── repositories/
     │   ├── schemas/
     │   │   ├── common.py
     │   │   ├── project.py
     │   │   └── task.py
     │   └── services/
+    │       ├── project_service.py
     │       └── task_service.py
+    ├── integration_tests/
+    │   └── postgres_concurrency.py
     ├── tests/
     │   ├── conftest.py
+    │   ├── test_db_config.py
+    │   ├── test_db_migration.py
+    │   ├── test_db_models.py
+    │   ├── test_db_session.py
     │   ├── test_health.py
+    │   ├── test_persistence.py
     │   ├── test_projects.py
     │   └── test_tasks.py
     ├── pyproject.toml
@@ -83,19 +101,23 @@ repopilot/
 
 ## 快速启动
 
-环境要求：Python 3.11、uv、Git。
+本地运行需要 Python 3.11、uv、Git 和带 Compose 的 Docker。
 
 克隆仓库：
 
 ```bash
 git clone https://github.com/Nouzen6/ai-agent-learning.git
-cd ai-agent-learning/projects/repopilot/backend
+cd ai-agent-learning/projects/repopilot
 ```
 
-同步依赖：
+在项目目录准备本地 .env。仅在文件不存在时从 .env.example 复制，设置非空密码和可用宿主机端口，已有文件请保留。启动数据库并从 backend 应用迁移：
 
 ```bash
+docker compose up -d --wait
+docker compose ps
+cd backend
 uv sync --locked
+uv run --locked alembic upgrade head
 ```
 
 启动后端：
@@ -150,7 +172,7 @@ succeeded、failed 和 cancelled 为终止状态，不允许再次转换。
 在 backend 目录运行：
 
 ```bash
-uv run python -m pytest -v
+uv run --locked --no-sync python -m pytest -v
 ```
 
 测试范围包括：
@@ -164,12 +186,12 @@ uv run python -m pytest -v
 - 非法操作的数据完整性验证。
 - Fixture 测试数据隔离。
 
-最近一次独立复验中，93 项正式测试全部通过。后续修改需要重新运行回归测试确认。
+默认测试使用隔离 SQLite 或离线验证，不要求本地 PostgreSQL 或真实密码。真实 PostgreSQL 并发与回滚测试使用临时库，详见[后端验收说明](backend/README.md#postgresql-并发验收)。
 
 ## 开发路线
 
-- [ ] Stage 01 — 后端基础与工程初始化（收尾中）
-- [ ] Stage 02 — 数据库与任务管理
+- [x] Stage 01 — 后端基础与工程初始化
+- [x] Stage 02 — 数据库与任务管理
 - [ ] Stage 03 — 代码库理解与混合检索
 - [ ] Stage 04 — Agent 工作流与运行时
 - [ ] Stage 05 — Git 与代码修改
@@ -181,8 +203,8 @@ uv run python -m pytest -v
 
 ## 已知限制
 
-- 暂未实现数据库持久化。
-- 暂未实现生产级并发控制。
+- 数据库迁移需显式运行，应用启动不会自动建表或迁移。
+- 任务状态更新使用 PostgreSQL 行锁，生产环境的并发容量和超时策略仍待验证。
 - 暂未接入真实 Agent 调度与执行。
 - 暂未实现身份认证和权限管理。
 - 测试通过仅证明被验证的行为符合预期，不代表系统不存在其他缺陷。
