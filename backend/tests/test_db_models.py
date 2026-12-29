@@ -2,11 +2,12 @@ import pytest
 from sqlalchemy import CheckConstraint
 
 from app.db.base import Base
-from app.models import Project, Task
+from app.models import Project, RepositoryImport, Task
 
 
 def test_models_share_metadata():
-    assert set(Base.metadata.tables) == {"projects", "tasks"}
+    assert set(Base.metadata.tables) == {"projects", "tasks", "repository_imports"}
+    assert RepositoryImport.__table__.metadata is Base.metadata
     assert Project.__table__.metadata is Task.__table__.metadata is Base.metadata
 
 

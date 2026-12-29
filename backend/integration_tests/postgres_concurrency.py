@@ -137,8 +137,8 @@ def isolated_database():
         assert migration.returncode == 0, f"Scratch migration exit {migration.returncode}"
         with scratch.connect() as connection:
             assert connection.scalar(text("SELECT current_database()")) == name
-            assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0001"
-        print(f"SCRATCH_CREATED {name}; Alembic=0001")
+            assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0002"
+        print(f"SCRATCH_CREATED {name}; Alembic=0002")
         yield name, url, scratch
     finally:
         scratch.dispose()

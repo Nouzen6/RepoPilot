@@ -1,0 +1,17 @@
+/workspace/
+
+# Local settings, credentials and PostgreSQL archives
+.env
+.env.*
+!.env.example
+.envrc
+.pgpass
+pgpass.conf
+*.key
+*.pem
+*.p12
+*.pfx
+*.dump
+*.dump.sha256
+*.dump.partial*
+*.backup
