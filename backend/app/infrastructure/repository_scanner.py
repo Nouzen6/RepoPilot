@@ -2,6 +2,7 @@
 
 import re
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path, PurePosixPath, PureWindowsPath
@@ -96,9 +97,12 @@ def _metadata(path: PurePosixPath, language: str, oid: str, data: bytes) -> Scan
     )
 
 
+FileConsumer = Callable[[ScannedFile, bytes], None]
+
+
 def scan_repository(
     path: Path, commit_hash: str, *, project_id: int, import_id: int,
-    limits: ScanLimits = ScanLimits(),
+    limits: ScanLimits = ScanLimits(), on_file: FileConsumer | None = None,
 ) -> RepositoryScan:
     """达到总预算返回部分结果。仓库、提交或对象损坏则向上抛出 Git 异常。"""
     deadline = monotonic() + limits.timeout_seconds
@@ -134,6 +138,9 @@ def scan_repository(
                     raise git.SnapshotLimitError("accepted_bytes")
                 files.append(item)
                 accepted_bytes += item.size_bytes
+                # 仅将通过过滤与预算检查的同一份 blob 交给内部分析器，不重新读取工作树。
+                if on_file is not None:
+                    on_file(item, data)
     except git.SnapshotLimitError as exc:
         reason = str(exc)
     except git.GitTimeoutError:

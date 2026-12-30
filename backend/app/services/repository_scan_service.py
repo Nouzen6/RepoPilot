@@ -1,7 +1,7 @@
 from sqlalchemy.orm import Session
 
 from app.infrastructure import git_client as git
-from app.infrastructure.repository_scanner import ScanLimits, scan_repository
+from app.infrastructure.repository_scanner import FileConsumer, ScanLimits, scan_repository
 from app.infrastructure.workspace import get_repository_path
 from app.schemas.repository_import import RepositoryImportStatus
 from app.schemas.repository_scan import RepositoryScan
@@ -16,7 +16,8 @@ class ImportNotReadyError(Exception):
 
 
 def scan_import(
-    session: Session, import_id: int, *, limits: ScanLimits = ScanLimits()
+    session: Session, import_id: int, *, limits: ScanLimits = ScanLimits(),
+    on_file: FileConsumer | None = None,
 ) -> RepositoryScan:
     """按成功的导入记录扫描。调用者提供没有活动事务的 Session。"""
     if type(import_id) is not int or import_id <= 0:
@@ -36,5 +37,5 @@ def scan_import(
         raise RepositoryConsistencyError("Repository origin mismatch.")
     return scan_repository(
         path, record.commit_hash, project_id=record.project_id, import_id=record.id,
-        limits=limits,
+        limits=limits, on_file=on_file,
     )
