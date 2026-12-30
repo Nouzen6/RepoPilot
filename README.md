@@ -1,214 +1,125 @@
 # RepoPilot
 
-**Evidence-Driven Software Engineering Agent**
+面向代码库理解、自动修复与证据验证的软件工程智能体。
 
-基于证据驱动的软件工程智能体：面向代码库理解、自动修复与修复结果验证。
+修复建议需要回答三个问题：依据哪一版代码、改动涉及哪些定义、测试结论是否仍然适用。RepoPilot 从固定 Git 提交出发，把项目、任务、仓库导入记录和代码结构关联起来，为后续检索和修复验证提供可追溯的输入。
 
-## 项目简介
+**当前进度**　已完成后端基础、任务管理、仓库导入、固定提交扫描和 Python 静态解析。混合检索、Agent 自动修复、沙箱和证据验证仍在规划中。
 
-RepoPilot 旨在构建一个能够理解软件代码库、分析开发任务、生成代码修改方案，并通过隔离执行环境和测试证据验证修复结果的 AI Agent 系统。
+## 当前能力
 
-与仅依赖大语言模型生成代码的方案不同，RepoPilot 计划将代码检索、任务规划、代码修改、测试执行和证据验证整合为完整的软件工程工作流。
+- **项目与任务**　创建项目和任务，查询列表与详情。任务状态转换由服务层校验，PostgreSQL 行锁保护同一任务的并发更新。
+- **仓库导入**　支持公开 GitHub HTTPS 仓库。数据库记录导入状态、提交 ID、分支或错误码，工作目录按项目 ID 隔离。
+- **固定版本扫描**　从指定提交读取 Git 对象，过滤敏感文件名、符号链接、子模块、二进制内容和超限文件，保留相对路径、blob ID 和原始字节的 SHA-256。
+- **Python 结构分析**　用标准库 AST 提取类、函数、作用域、参数、装饰器、导入项和行号。解析在独立进程中进行，不导入或执行目标模块。
 
-## 核心设计目标
+## 架构
 
-- **Repository Understanding**：通过代码结构分析与混合检索理解代码库。
-- **Agent Workflow**：实现可追踪的任务规划、工具调用与执行流程。
-- **Automated Repair**：根据问题描述定位缺陷并生成代码修改。
-- **Sandbox Execution**：在受控的隔离环境中执行代码与测试。
-- **Evidence Verification**：将测试结果、执行命令、环境信息与代码快照关联，避免使用过期证据判断修复结果。
+~~~mermaid
+flowchart TD
+    Client[HTTP 客户端] --> Router[FastAPI 路由与 Pydantic 校验]
+    Router --> Service[项目、任务与导入服务]
+    Service --> Repo[Repository 数据访问]
+    Repo --> DB[(PostgreSQL)]
+    Service --> Git[Git Client 与 Workspace]
+    Analysis[内部分析服务] -->|读取导入记录| Repo
+    Analysis --> Scanner[固定提交扫描]
+    Scanner -->|读取提交树与 blob| Git
+    Scanner -->|通过过滤的 Python 字节| AST[隔离的 AST 解析进程]
+    AST --> Result[文件与符号元数据]
+~~~
 
-以上为项目整体设计目标，当前尚未全部实现。
-
-## 当前开发进度
-
-已完成 Stage 01 后端基础与 Stage 02 数据库和任务管理。
-
-已实现：
-
-- 基于 FastAPI 的 REST API。
-- Project 项目创建与查询。
-- Task 任务创建与查询。
-- 基于有限状态机的任务状态管理。
-- Pydantic 请求数据校验。
-- Service 层管理业务规则和事务，Repository 层通过 SQLAlchemy 读写 PostgreSQL。
-- 自定义业务异常与 HTTP 状态码映射。
-- Swagger / OpenAPI 接口文档。
-- pytest 自动化测试与测试数据隔离。
-- 全部 25 种任务状态转换组合的测试覆盖。
-
-项目和任务持久化到 PostgreSQL。新库从空列表开始，测试示例项目只在隔离夹具中创建。真实 Agent 执行仍在规划中。
-
-## 技术栈
-
-| 类别 | 当前使用 |
+| 层次 | 技术 |
 | --- | --- |
-| 编程语言 | Python 3.11 |
-| 后端框架 | FastAPI |
-| ASGI Server | Uvicorn |
-| 数据库与迁移 | PostgreSQL、SQLAlchemy、Alembic |
-| 数据校验 | Pydantic |
-| 包与环境管理 | uv |
-| 自动化测试 | pytest、TestClient |
-| 版本控制 | Git |
+| 后端 | Python 3.11、FastAPI、Pydantic、Uvicorn |
+| 数据 | SQLAlchemy、psycopg、PostgreSQL 17、Alembic |
+| 代码分析 | Git CLI、Python ast 与 tokenize |
+| 工程 | Docker Compose、uv、pytest |
 
-PostgreSQL 开发环境由 Docker Compose 提供，已安装 pgvector 扩展。LangGraph、Tree-sitter、向量检索和 React 留待后续阶段。
+数据库镜像包含 pgvector。当前业务不需要向量索引。
 
-## 项目结构
+## 目录
 
-```text
-repopilot/
-├── README.md
-├── .env.example
-├── compose.yaml
-└── backend/
-    ├── alembic.ini
-    ├── alembic/
-    │   └── versions/
-    ├── app/
-    │   ├── main.py
-    │   ├── api/
-    │   │   └── routes/
-    │   │       ├── health.py
-    │   │       ├── projects.py
-    │   │       └── tasks.py
-    │   ├── core/
-    │   ├── db/
-    │   ├── models/
-    │   ├── repositories/
-    │   ├── schemas/
-    │   │   ├── common.py
-    │   │   ├── project.py
-    │   │   └── task.py
-    │   └── services/
-    │       ├── project_service.py
-    │       └── task_service.py
-    ├── integration_tests/
-    │   └── postgres_concurrency.py
-    ├── tests/
-    │   ├── conftest.py
-    │   ├── test_db_config.py
-    │   ├── test_db_migration.py
-    │   ├── test_db_models.py
-    │   ├── test_db_session.py
-    │   ├── test_health.py
-    │   ├── test_persistence.py
-    │   ├── test_projects.py
-    │   └── test_tasks.py
-    ├── pyproject.toml
-    └── uv.lock
-```
+~~~text
+RepoPilot/
+├── compose.yaml           PostgreSQL 服务与数据卷
+├── .env.example           配置模板
+├── backend/
+│   ├── app/
+│   │   ├── api/           HTTP 路由
+│   │   ├── core/          配置
+│   │   ├── db/            Engine、Session 与 Base
+│   │   ├── infrastructure/  Git、工作区、扫描与解析
+│   │   ├── models/        ORM 模型
+│   │   ├── repositories/  数据访问
+│   │   ├── schemas/       请求、响应及分析结果
+│   │   ├── services/      业务规则与事务
+│   │   └── main.py        应用入口
+│   ├── alembic/           迁移脚本
+│   ├── tests/             默认测试
+│   ├── integration_tests/ PostgreSQL 专项测试
+│   ├── pyproject.toml
+│   └── uv.lock
+└── workspace/             本地生成，Git 忽略
+~~~
 
 ## 快速启动
 
-本地运行需要 Python 3.11、uv、Git 和带 Compose 的 Docker。
+需要 Python 3.11、uv、Git 和带 Compose 的 Docker。以下命令使用 PowerShell。
 
-克隆仓库：
+~~~powershell
+git clone https://github.com/Nouzen6/RepoPilot.git
+Set-Location RepoPilot
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+~~~
 
-```bash
-git clone https://github.com/Nouzen6/ai-agent-learning.git
-cd ai-agent-learning/projects/repopilot
-```
+在根目录的 `.env` 设置唯一、非空的 `POSTGRES_PASSWORD` 和可用的 `POSTGRES_HOST_PORT`。例如宿主机可选 15432，容器内部始终为 5432。已有数据卷请使用初始化时的凭据。系统环境变量优先于文件配置。
 
-在项目目录准备本地 .env。仅在文件不存在时从 .env.example 复制，设置非空密码和可用宿主机端口，已有文件请保留。启动数据库并从 backend 应用迁移：
+首次启动本地数据库并应用迁移。已有同名容器时，先用 `docker compose ps` 确认归属，健康的现有服务可直接复用。
 
-```bash
+~~~powershell
+docker compose config --quiet
 docker compose up -d --wait
-docker compose ps
-cd backend
+Set-Location backend
 uv sync --locked
-uv run --locked alembic upgrade head
-```
+uv run --locked --no-sync alembic upgrade head
+uv run --locked --no-sync uvicorn app.main:app --reload
+~~~
 
-启动后端：
+访问 [Swagger UI](http://127.0.0.1:8000/docs)、[OpenAPI](http://127.0.0.1:8000/openapi.json) 或 [健康检查](http://127.0.0.1:8000/health)。应用启动不会自动迁移。新数据库的项目和任务列表为空。
 
-```bash
-uv run uvicorn app.main:app --reload
-```
+## API
 
-访问接口文档：
-
-- Swagger UI：http://127.0.0.1:8000/docs
-- OpenAPI：http://127.0.0.1:8000/openapi.json
-
-## API 接口
-
-| Method | Endpoint | Description |
+| 方法 | 路径 | 用途 |
 | --- | --- | --- |
-| GET | /health | 服务健康检查 |
-| GET | /projects | 查询项目列表 |
-| GET | /projects/{project_id} | 查询指定项目 |
-| POST | /projects | 创建项目 |
-| GET | /tasks | 查询任务列表 |
-| GET | /tasks/{task_id} | 查询指定任务 |
-| POST | /tasks | 创建任务 |
-| PATCH | /tasks/{task_id}/status | 更新任务状态 |
+| GET | `/health` | 进程健康检查 |
+| GET / POST | `/projects` | 列出或创建项目 |
+| GET | `/projects/{project_id}` | 项目详情 |
+| GET / POST | `/tasks` | 列出或创建任务 |
+| GET | `/tasks/{task_id}` | 任务详情 |
+| PATCH | `/tasks/{task_id}/status` | 更新任务状态 |
+| GET / POST | `/projects/{project_id}/imports` | 查看历史或同步导入 |
+| GET | `/imports/{import_id}` | 导入详情 |
 
-## 任务状态机
+创建项目时提供名称和仓库 URL。使用返回的项目 ID 发起导入。HTTP 201 表示已创建导入记录，仍需检查响应中的 `status` 和 `error_code`。扫描及 AST 分析目前仅提供内部 Python 服务。
 
-```mermaid
-stateDiagram-v2
-    [*] --> pending
-    pending --> running
-    pending --> cancelled
-    running --> succeeded
-    running --> failed
-    running --> cancelled
-    succeeded --> [*]
-    failed --> [*]
-    cancelled --> [*]
-```
+## 测试
 
-任务创建后默认为 pending。
+在 `backend/` 运行默认测试。默认套件使用临时 Git 仓库和隔离 SQLite，无需开发数据库或 GitHub 连接。
 
-succeeded、failed 和 cancelled 为终止状态，不允许再次转换。
+~~~powershell
+uv run --locked --no-sync python -m pytest -q
+~~~
 
-非法状态转换返回 HTTP 409 Conflict。
+本次迁移验收通过 296 项默认测试和 59 项 PostgreSQL 专项测试。专项测试需要本地数据库和创建临时库的权限，详见[后端运行与测试说明](backend/README.md)。
 
-当前状态更新仅用于任务管理基础功能，不代表真实 Agent 已执行或完成修复。
+## 开发路线和边界
 
-## 自动化测试
+| 阶段 | 状态 | 内容 |
+| --- | --- | --- |
+| Stage 01 | 已完成 | FastAPI 基础、参数校验与接口测试 |
+| Stage 02 | 已完成 | 持久化、数据库迁移、任务状态机与并发验证 |
+| Stage 03 | 开发中 | 已实现仓库导入、扫描、Python 结构解析。后续开发分块与混合检索 |
+| 后续阶段 | 规划中 | Agent 工作流、代码修改、沙箱执行与证据验证 |
 
-在 backend 目录运行：
-
-```bash
-uv run --locked --no-sync python -m pytest -v
-```
-
-测试范围包括：
-
-- Health API。
-- Projects API。
-- Tasks API。
-- 请求体类型与边界值校验。
-- 严格整数输入校验。
-- 全部 25 种状态转换组合。
-- 非法操作的数据完整性验证。
-- Fixture 测试数据隔离。
-
-默认测试使用隔离 SQLite 或离线验证，不要求本地 PostgreSQL 或真实密码。真实 PostgreSQL 并发与回滚测试使用临时库，详见[后端验收说明](backend/README.md#postgresql-并发验收)。
-
-## 开发路线
-
-- [x] Stage 01 — 后端基础与工程初始化
-- [x] Stage 02 — 数据库与任务管理
-- [ ] Stage 03 — 代码库理解与混合检索
-- [ ] Stage 04 — Agent 工作流与运行时
-- [ ] Stage 05 — Git 与代码修改
-- [ ] Stage 06 — 沙箱执行与证据验证
-- [ ] Stage 07 — 完整自动修复闭环
-- [ ] Stage 08 — 前端与可观测性
-- [ ] Stage 09 — 基准测试与性能优化
-- [ ] Stage 10 — 部署与项目交付
-
-## 已知限制
-
-- 数据库迁移需显式运行，应用启动不会自动建表或迁移。
-- 任务状态更新使用 PostgreSQL 行锁，生产环境的并发容量和超时策略仍待验证。
-- 暂未接入真实 Agent 调度与执行。
-- 暂未实现身份认证和权限管理。
-- 测试通过仅证明被验证的行为符合预期，不代表系统不存在其他缺陷。
-
-## Project Status
-
-Under active development.
+当前面向本地开发，尚无身份认证和权限控制。导入为同步操作，任务状态不会触发真实 Agent。解析子进程有时间和输出限制，尚无操作系统级资源沙箱。文件名过滤无法发现全部敏感内容，分析结果中的默认值和文档字符串也可能包含敏感信息。
